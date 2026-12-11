@@ -320,7 +320,6 @@ function receiptLines(s){
   o.push(bar,mid('Terima kasih'));
   return o;
 }
-const italicOn=()=>S.miring!==false;
 async function saveFile(name,data,type){
   if(dlCap)return dlCap.save({filename:name,data:data});
   const b=data instanceof Blob?data:new Blob([data],{type:type||'text/plain'});
@@ -333,34 +332,28 @@ async function shareFile(name,blob,type){
   return saveFile(name,blob,type);
 }
 function receiptPNG(s){
-  const lines=receiptLines(s),W=384,pad=12,n=lines.length;
+  const lines=receiptLines(s),W=384,pad=12;
   const c=document.createElement('canvas'),x=c.getContext('2d');
   const face='"Courier New",Courier,monospace';
   x.font='20px '+face;
-  const r=x.measureText('0'.repeat(32)).width/20;
-  const th=italicOn()?6*Math.PI/180:0,cs=Math.cos(th),sn=Math.sin(th);
-  const size=Math.floor((W-pad*2)/(r*cs+n*1.8*sn)*10)/10,lh=size*1.8;
-  const tw=r*size,ht=n*lh;
-  c.width=W;c.height=Math.ceil(tw*sn+ht*cs+pad*2);
+  const size=Math.floor(20*(W-pad*2)/x.measureText('0'.repeat(32)).width*10)/10,lh=Math.round(size*1.35);
+  c.width=W;c.height=lines.length*lh+pad*2;
   x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
   x.fillStyle='#000';x.font='bold '+size+'px '+face;x.textBaseline='top';
-  x.translate(pad+ht*sn,pad);x.rotate(th);
-  lines.forEach((l,k)=>x.fillText(l,0,k*lh));
+  lines.forEach((l,i)=>x.fillText(l,pad,pad+i*lh));
   return new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(new Error('png')),'image/png'));
 }
 function openReceipt(s,note){
   if(!s)return;
-  openDlg(`<div class="dbox"><h2>Struk</h2>${note?`<p class="hint" style="font-weight:600;color:var(--ink)">${esc(note)}</p>`:''}<img id="rc" alt="Pratinjau struk" style="width:100%;max-width:384px;justify-self:center;background:#fff;border-radius:6px">
+  openDlg(`<div class="dbox"><h2>Struk</h2>${note?`<p class="hint" style="font-weight:600;color:var(--ink)">${esc(note)}</p>`:''}<pre class="rcpt" id="rc"></pre>
   <label>Nama kedai di struk<input id="toko" autocomplete="off" value="${esc(S.toko||'Kopi Lima')}"></label>
-  <label style="display:flex;flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="miring" ${italicOn()?'checked':''}> Tulisan miring</label>
   <p class="hint">Tekan Bagikan, lalu pilih Rongta di menu bagikan. Struk dikirim sebagai gambar selebar 58 mm.</p>
   <div class="dact"><button class="btn quiet" id="cx">Tutup</button><button class="btn" id="rcopy">Salin teks</button><button class="btn primary" id="rdl">Bagikan ke Rongta</button></div></div>`);
-  let url;const draw=async()=>{try{const b=await receiptPNG(s);if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(b);$('#rc').src=url}catch(e){}};draw();
-  $('#miring').addEventListener('change',e=>{S.miring=e.target.checked;saveConfig();draw()});
+  const draw=()=>{$('#rc').textContent=receiptLines(s).join('\n')};draw();
   $('#toko').addEventListener('input',e=>{S.toko=e.target.value.trim()||'Kopi Lima';draw()});
   $('#toko').addEventListener('change',saveConfig);
   $('#cx').onclick=closeDlg;
-  $('#rcopy').onclick=async()=>{try{await navigator.clipboard.writeText(receiptLines(s).join('\n'));toast('Teks struk tersalin.')}catch(e){toast('Browser menolak menyalin. Pakai tombol Bagikan.')}};
+  $('#rcopy').onclick=async()=>{try{await navigator.clipboard.writeText(receiptLines(s).join('\n'));toast('Teks struk tersalin.')}catch(e){const r=document.createRange();r.selectNodeContents($('#rc'));const g=getSelection();g.removeAllRanges();g.addRange(r);toast('Teks struk terpilih. Tekan Ctrl+C untuk menyalin.')}};
   const dl=$('#rdl');
   if(dl)dl.onclick=async()=>{try{await shareFile('struk-'+s.id+'.png',await receiptPNG(s),'image/png')}catch(e){if(!e||(e.name!=='AbortError'&&e.code!=='declined'))toast('Struk tidak bisa dibagikan dari sini. Pakai Salin teks.')}};
 }
