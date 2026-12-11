@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kasir Kopi</title>
+<meta name="claude:search" content="Aplikasi kasir (POS) untuk kedai kopi kecil. Mencatat penjualan, stok bahan baku, resep dan HPP per menu, serta laporan laba kotor harian. Data bisa disalin atau diunduh sebagai CSV untuk Google Sheet. Tampilan struk kertas di sisi pesanan.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=DM+Mono:wght@400;500&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--paper:#eff1ec;--card:#fafaf7;--ink:#1b2421;--mute:#66706b;--line:#d8dcd2;--cherry:#c8382b;--on-cherry:#fff;--bean:#4a7541;--amber:#b4741a;--roast:#5a3d2b;--ticket:#fffef9;--r:10px}
+@media(prefers-color-scheme:dark){:root{--paper:#131916;--card:#1b2320;--ink:#eef1ea;--mute:#9aa59e;--line:#2d3732;--cherry:#e8604f;--on-cherry:#1c0d0a;--bean:#86b57a;--amber:#dba545;--roast:#c9a283;--ticket:#f4f1e6}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 "Instrument Sans",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+h1,h2,h3{font-family:"Bricolage Grotesque","Instrument Sans",sans-serif;margin:0;letter-spacing:-.01em;line-height:1.15}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--cherry);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 24px;padding:14px clamp(14px,3vw,32px);border-bottom:1px solid var(--line);background:var(--card);position:sticky;top:0;z-index:5}
+.top h1{font-size:22px}
+.nav{display:flex;gap:4px;margin-left:auto;flex-wrap:wrap}
+.nav a{padding:8px 14px;border-radius:99px;color:var(--mute);text-decoration:none;font-weight:500}
+.nav a[aria-current="page"]{background:var(--ink);color:var(--paper)}
+.nav a:hover:not([aria-current]){color:var(--ink)}
+.sync{font-size:12.5px;color:var(--mute);width:100%}
+@media(min-width:760px){.sync{width:auto;order:3}}
+main{max-width:1180px;margin:0 auto;padding:clamp(14px,3vw,28px)}
+.btn{border:1px solid var(--line);background:var(--card);padding:8px 14px;border-radius:8px;font-weight:500}
+.btn:hover{border-color:var(--ink)}
+.btn.primary{background:var(--cherry);border-color:var(--cherry);color:var(--on-cherry)}
+.btn.primary:disabled{opacity:.4;cursor:not-allowed}
+.btn.quiet{border-color:transparent;background:none;color:var(--mute)}
+.btn.danger{color:var(--cherry)}
+.head{display:flex;align-items:end;justify-content:space-between;gap:12px;margin-bottom:16px;flex-wrap:wrap}
+.head h2{font-size:26px}
+.sub{color:var(--mute);margin:0;font-size:13.5px}
+.empty{border:1.5px dashed var(--line);border-radius:var(--r);padding:36px 20px;text-align:center}
+.empty h3{font-size:20px;margin-bottom:6px}
+.empty .acts{display:flex;gap:8px;justify-content:center;margin-top:16px;flex-wrap:wrap}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:8px;z-index:30;max-width:90vw;font-weight:500}
+</style>
+<header class="top">
+  <h1>Kasir Kopi</h1>
+  <nav class="nav" aria-label="Halaman">
+    <a href="#kasir" data-tab="kasir">Kasir</a>
+    <a href="#stok" data-tab="stok">Stok bahan</a>
+    <a href="#menu" data-tab="menu">Menu dan HPP</a>
+    <a href="#laporan" data-tab="laporan">Laporan</a>
+  </nav>
+  <span class="sync" id="sync">Memuat data…</span>
+</header>
+
+<main>
+<section id="p-kasir" hidden>
+<style>
+.kasir{display:grid;gap:24px;align-items:start}
+@media(min-width:900px){.kasir{grid-template-columns:1fr 360px}.ticket{position:sticky;top:86px}}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:10px}
+.tile{display:flex;flex-direction:column;gap:2px;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px 12px 10px;min-height:112px;transition:border-color .12s,transform .12s}
+.tile:hover:not(:disabled){border-color:var(--ink)}
+.tile:active:not(:disabled){transform:scale(.98)}
+.tile:disabled{opacity:.45;cursor:not-allowed}
+.tile .tn{font-family:"Bricolage Grotesque",sans-serif;font-weight:700;font-size:17px;line-height:1.2}
+.tile .tp{font-weight:600}
+.tile .tm{margin-top:auto;height:4px;border-radius:2px;background:var(--line);overflow:hidden}
+.tile .tm i{display:block;height:100%;background:var(--bean)}
+.tile .ts{font-size:12.5px;color:var(--mute)}
+.ticket{--tk:var(--ticket);color:#1d1b16;background:var(--tk);padding:18px 18px 26px;font-family:"DM Mono",ui-monospace,monospace;font-size:13.5px;border-radius:4px 4px 0 0;box-shadow:0 1px 0 var(--line);-webkit-mask:conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) 50%/16px 100%;mask:conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) 50%/16px 100%;padding-bottom:30px}
+.ticket h2{font-size:20px;font-family:"Bricolage Grotesque",sans-serif}
+.tk-head{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1.5px dashed #b9b5a6;padding-bottom:10px;margin-bottom:10px}
+.tk-empty{padding:18px 0;color:#6b675a}
+.ln{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;padding:5px 0}
+.ln .nm{overflow-wrap:anywhere}
+.qt{display:inline-flex;align-items:center;gap:6px}
+.qt button{width:26px;height:26px;border:1px solid #b9b5a6;background:none;border-radius:50%;line-height:1;padding:0}
+.qt button:hover:not(:disabled){background:#1d1b16;color:#fffef9}
+.qt button:disabled{opacity:.35;cursor:not-allowed}
+.ln .am{min-width:70px;text-align:right}
+.tot{display:flex;justify-content:space-between;border-top:1.5px dashed #b9b5a6;margin-top:10px;padding-top:10px;font-size:18px;font-weight:500}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:14px 0 10px}
+.seg button{border:1px solid #b9b5a6;background:none;padding:6px 0;border-radius:6px;font:inherit}
+.seg button[aria-pressed="true"]{background:#1d1b16;color:#fffef9;border-color:#1d1b16}
+.cash label{display:block;font-size:12.5px;color:#6b675a}
+.cash input{width:100%;padding:8px 10px;border:1px solid #b9b5a6;border-radius:6px;background:#fff;color:#1d1b16;font:inherit;margin-top:3px}
+.quick{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.quick button{border:1px solid #b9b5a6;background:none;border-radius:6px;padding:3px 9px;font:inherit}
+.kembali{display:flex;justify-content:space-between;min-height:22px}
+.ticket .pay{width:100%;margin-top:12px;padding:12px;font-size:15px;font-family:"Instrument Sans",sans-serif;font-weight:600}
+.ticket .clr{display:block;margin:8px auto 0;border:0;background:none;color:#6b675a;text-decoration:underline;font:inherit}
+.cartbar{position:fixed;left:12px;right:12px;bottom:12px;z-index:8;display:flex;justify-content:space-between;padding:13px 16px;border-radius:12px;background:var(--cherry);color:var(--on-cherry);border:0;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+@media(min-width:900px){.cartbar{display:none}}
+</style>
+  <div id="kasir-body"></div>
+</section>
+
+<section id="p-stok" hidden>
+<style>
+.row{display:grid;grid-template-columns:minmax(120px,1.2fr) minmax(140px,1.4fr) auto;gap:10px 18px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
+.row h3{font-size:17px}
+.lvl{display:flex;align-items:center;gap:10px}
+.bar{flex:1;height:8px;border-radius:4px;background:var(--line);overflow:hidden;min-width:60px}
+.bar i{display:block;height:100%;border-radius:4px}
+.lvl span{min-width:84px;text-align:right;font-weight:500}
+.acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.chip{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12.5px;font-weight:600;background:color-mix(in srgb,var(--c,var(--mute)) 16%,transparent);color:var(--c,var(--mute))}
+.warn{background:color-mix(in srgb,var(--cherry) 12%,transparent);border-radius:var(--r);padding:10px 14px;margin-bottom:8px;color:var(--cherry);font-weight:500}
+@media(max-width:640px){.row{grid-template-columns:1fr}.acts{justify-content:flex-start}}
+</style>
+  <div id="stok-body"></div>
+</section>
+
+<section id="p-menu" hidden>
+<style>
+.mrow{display:grid;grid-template-columns:minmax(150px,1.3fr) repeat(3,minmax(80px,.7fr)) auto;gap:8px 16px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
+.mrow h3{font-size:17px}
+.mrow .k{font-size:12.5px;color:var(--mute);display:block}
+.resep{grid-column:1/-1;color:var(--mute);font-size:13.5px;margin-top:-4px}
+@media(max-width:700px){.mrow{grid-template-columns:1fr 1fr}.mrow .acts{grid-column:1/-1;justify-content:flex-start}}
+</style>
+  <div id="menu-body"></div>
+</section>
+
+<section id="p-laporan" hidden>
+<style>
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));border:1px solid var(--line);border-radius:var(--r);background:var(--card);margin-bottom:24px}
+.kpis div{padding:14px 16px;border-right:1px solid var(--line)}
+.kpis div:last-child{border-right:0}
+.kpis b{display:block;font-family:"Bricolage Grotesque",sans-serif;font-size:24px}
+.kpis span{color:var(--mute);font-size:13px}
+.two-col{display:grid;gap:28px}
+@media(min-width:900px){.two-col{grid-template-columns:1fr 1fr}}
+.seg2{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--card)}
+.seg2 button{border:0;background:none;padding:7px 13px}
+.seg2 button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
+.lrow{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.lrow .bar{grid-column:1/-1;height:5px}
+.lrow small{color:var(--mute)}
+.exp{border:1px solid var(--line);background:var(--card);border-radius:var(--r);padding:16px;margin-top:28px}
+.exp ol{margin:10px 0 14px;padding-left:20px;color:var(--mute)}
+.exp .acts{justify-content:flex-start;margin-top:12px;align-items:center}
+h3.sec{font-size:18px;margin:0 0 6px}
+</style>
+  <div id="laporan-body"></div>
+</section>
+</main>
+
+<style>
+dialog{border:1px solid var(--line);border-radius:14px;padding:0;background:var(--card);color:var(--ink);width:min(480px,94vw);max-height:92vh}
+dialog::backdrop{background:rgba(10,14,12,.5)}
+.dbox{padding:20px;display:grid;gap:12px;max-height:90vh;overflow:auto}
+.dbox h2{font-size:22px}
+.dbox label{display:grid;gap:4px;font-size:13.5px;color:var(--mute);font-weight:500}
+.dbox input,.dbox select,.dbox textarea{padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.dact{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:4px}
+.dact .left{margin-right:auto}
+.hint{margin:0;color:var(--mute);font-size:13.5px}
+.err{margin:0;color:var(--cherry);font-weight:500;min-height:0}
+.rrow{display:grid;grid-template-columns:1fr 92px 34px 32px;gap:6px;align-items:center}
+.rrow .u{color:var(--mute);font-size:13px}
+.sum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;background:var(--paper);border-radius:8px;padding:10px 12px}
+.sum b{display:block;font-size:16px}
+.sum span{font-size:12.5px;color:var(--mute)}
+.rcpt{background:#fffef9;color:#1d1b16;padding:14px;border-radius:6px;font:12.5px/1.4 "DM Mono",monospace;margin:0;overflow:auto;white-space:pre}
+textarea.copybox{width:100%;height:180px;font-family:"DM Mono",monospace;font-size:12px}
+</style>
+<dialog id="dlg" aria-label="Formulir"></dialog>
+<button class="cartbar" id="cartbar" hidden></button>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script>
+(function(){
+'use strict';
+const $=(s,r=document)=>r.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rp=n=>'Rp '+Math.round(n).toLocaleString('id-ID');
+const rp2=n=>'Rp '+(Math.abs(n)<10?n.toLocaleString('id-ID',{maximumFractionDigits:2}):Math.round(n).toLocaleString('id-ID'));
+const fq=n=>Number(n).toLocaleString('id-ID',{maximumFractionDigits:2});
+const num=v=>{const n=parseFloat(String(v).trim().replace(/\./g,'').replace(',','.'));return isFinite(n)?n:0};
+const numRaw=v=>{const n=parseFloat(String(v).trim().replace(',','.'));return isFinite(n)?n:0};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const clone=o=>JSON.parse(JSON.stringify(o));
+const r4=n=>Math.round(n*1e4)/1e4;
+const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+let S={bahan:[],menu:[]}, sales=[], db=null, mode='local', dlCap=null;
+let cart={}, bayar={metode:'Tunai',diterima:''}, range='hari', expSet='penjualan';
+const LS='kasirkopi.v1';
+
+/* ---------- penyimpanan ---------- */
+let chain=Promise.resolve();
+function queue(fn){chain=chain.then(fn).catch(()=>toast('Belum masuk ke akun. Data tetap aman di browser ini.'));return chain}
+function lsSave(){try{localStorage.setItem(LS,JSON.stringify({S:S,sales:sales.slice(0,500)}))}catch(e){}}
+function lsLoad(){try{const d=JSON.parse(localStorage.getItem(LS)||'null');if(d){S=d.S||S;sales=d.sales||[]}}catch(e){}}
+function saveConfig(){lsSave();if(db){const c=clone(S);queue(()=>db.doc('config/main').set(c))}}
+function saveSale(s){lsSave();if(db)queue(()=>db.doc('sales/'+s.id).set(clone(s)))}
+function dropSale(id){lsSave();if(db)queue(()=>db.doc('sales/'+id).delete())}
+const timeout=(p,ms)=>Promise.race([p,new Promise((_,j)=>setTimeout(()=>j(new Error('timeout')),ms))]);
+async function load(){
+  try{db=(window.claude&&claude.use)?await Promise.race([claude.use('db'),new Promise(r=>setTimeout(()=>r(null),8000))]):null}catch(e){db=null}
+  if(db){
+    try{
+      const snap=await timeout(db.doc('config/main').get(),10000);
+      if(snap.exists)S=clone(snap.data());
+      const q=await timeout(db.collection('sales').orderBy('waktu','desc').limit(1000).get(),10000);
+      sales=q.docs.map(d=>clone(d.data()));
+      mode='db';
+    }catch(e){db=null;S={bahan:[],menu:[]};sales=[];lsLoad();mode='local'}
+  }else{lsLoad();mode='local'}
+  S.bahan=S.bahan||[];S.menu=S.menu||[];
+  $('#sync').textContent=mode==='db'?'Tersimpan di akunmu, bisa dibuka dari perangkat lain.':'Data tersimpan di browser ini saja.';
+  try{if(window.claude&&claude.use){claude.use('downloads').then(c=>{dlCap=c;if(location.hash==='#laporan')renderLaporan()}).catch(()=>{})}}catch(e){}
+  renderAll();
+}
+
+/* ---------- hitungan ---------- */
+const bById=id=>S.bahan.find(b=>b.id===id);
+const mById=id=>S.menu.find(m=>m.id===id);
+const hs=b=>b.isi>0?b.harga/b.isi:0;
+const hppOf=m=>m.resep.reduce((a,r)=>{const b=bById(r.b);return a+(b?r.q*hs(b):0)},0);
+const margin=m=>m.harga>0?(m.harga-hppOf(m))/m.harga:0;
+function needs(c){const n={};for(const id in c){const m=mById(id);if(!m||!c[id])continue;m.resep.forEach(r=>{n[r.b]=(n[r.b]||0)+r.q*c[id]})}return n}
+function porsi(m,used){let p=Infinity;m.resep.forEach(r=>{const b=bById(r.b);if(!b){p=0;return}p=Math.min(p,Math.floor((b.stok-((used||{})[r.b]||0)+1e-9)/r.q))});return p}
+const cartTotal=()=>Object.entries(cart).reduce((a,[id,q])=>{const m=mById(id);return a+(m?m.harga*q:0)},0);
+const cartCount=()=>Object.values(cart).reduce((a,q)=>a+q,0);
+const marginColor=x=>x<.3?'var(--cherry)':x<.5?'var(--amber)':'var(--bean)';
+
+/* ---------- util UI ---------- */
+let tt;
+function toast(t){const e=$('#toast');e.textContent=t;e.hidden=false;clearTimeout(tt);tt=setTimeout(()=>e.hidden=true,3600)}
+const dlg=$('#dlg');
+function openDlg(html){dlg.innerHTML=html;if(!dlg.open)dlg.showModal()}
+function closeDlg(){if(dlg.open)dlg.close()}
+dlg.addEventListener('click',e=>{if(e.target===dlg)closeDlg()});
+function arm(btn,fn){let on=false;btn.addEventListener('click',()=>{if(!on){on=true;btn.textContent='Yakin hapus?';setTimeout(()=>{on=false;btn.textContent='Hapus'},3500)}else fn()})}
+
+/* ---------- kasir ---------- */
+function renderKasir(){
+  const box=$('#kasir-body');
+  if(!S.menu.length){
+    box.innerHTML=`<div class="empty"><h3>Belum ada menu</h3><p class="sub">Tambahkan bahan baku dan menu dulu, atau isi data contoh untuk mencoba.</p><div class="acts"><button class="btn primary" data-a="sample">Isi data contoh</button><a class="btn" href="#stok">Tambah bahan sendiri</a></div></div>`;
+    $('#cartbar').hidden=true;return;
+  }
+  box.innerHTML=`<div class="kasir"><div><div class="head"><div><h2>Pilih menu</h2><p class="sub">Ketuk menu untuk menambah ke pesanan. Garis di bawah menu menunjukkan margin.</p></div></div><div class="tiles" id="tiles"></div></div><aside class="ticket" id="ticket" aria-label="Pesanan"></aside></div>`;
+  renderTiles();renderTicket();
+}
+function renderTiles(){
+  const used=needs(cart);
+  $('#tiles').innerHTML=S.menu.map(m=>{
+    const left=porsi(m,used),mg=margin(m),ok=left>=1;
+    return `<button class="tile" data-a="add" data-id="${esc(m.id)}" ${ok?'':'disabled'}><span class="tn">${esc(m.nama)}</span><span class="tp">${rp(m.harga)}</span><span class="tm" title="Margin ${Math.round(mg*100)}%"><i style="width:${Math.max(0,Math.min(100,mg*100))}%;background:${marginColor(mg)}"></i></span><span class="ts">${ok?(left===Infinity?'Tanpa resep':'Sisa '+left+' porsi'):'Stok habis'}</span></button>`}).join('');
+}
+function renderTicket(){
+  const el=$('#ticket');if(!el)return;
+  const ids=Object.keys(cart).filter(id=>cart[id]>0&&mById(id));
+  const total=cartTotal(),used=needs(cart);
+  let h=`<div class="tk-head"><h2>Pesanan</h2><span>${cartCount()} item</span></div>`;
+  if(!ids.length){h+=`<p class="tk-empty">Belum ada pesanan. Ketuk menu untuk memulai.</p>`}
+  else{
+    h+=ids.map(id=>{const m=mById(id),q=cart[id];return `<div class="ln"><span class="nm">${esc(m.nama)}</span><span class="qt"><button data-a="dec" data-id="${esc(id)}" aria-label="Kurangi ${esc(m.nama)}">−</button><b>${q}</b><button data-a="inc" data-id="${esc(id)}" aria-label="Tambah ${esc(m.nama)}" ${porsi(m,used)>=1?'':'disabled'}>+</button></span><span class="am">${Math.round(m.harga*q).toLocaleString('id-ID')}</span></div>`}).join('');
+    h+=`<div class="tot"><span>Total</span><span>${rp(total)}</span></div>
+    <div class="seg" role="group" aria-label="Metode bayar">${['Tunai','QRIS','Transfer'].map(x=>`<button data-a="metode" data-v="${x}" aria-pressed="${bayar.metode===x}">${x}</button>`).join('')}</div>`;
+    if(bayar.metode==='Tunai'){
+      h+=`<div class="cash"><label for="terima">Uang diterima</label><input id="terima" inputmode="numeric" placeholder="Kosongkan jika uang pas" value="${esc(bayar.diterima)}" autocomplete="off"><div class="quick"><button data-a="quick" data-v="${total}">Pas</button>${[20000,50000,100000].filter(v=>v>=total).map(v=>`<button data-a="quick" data-v="${v}">${v.toLocaleString('id-ID')}</button>`).join('')}</div><div class="kembali" id="kembali"></div></div>`;
+    }
+    h+=`<button class="btn primary pay" id="paybtn" data-a="pay">Bayar ${rp(total)}</button><button class="clr" data-a="clear">Kosongkan pesanan</button>`;
+  }
+  el.innerHTML=h;updatePay();
+  const bar=$('#cartbar');
+  if(ids.length&&currentTab()==='kasir'){bar.hidden=false;bar.innerHTML=`<span>${cartCount()} item · ${rp(total)}</span><span>Lihat pesanan</span>`}else bar.hidden=true;
+}
+function updatePay(){
+  const b=$('#paybtn');if(!b)return;
+  const total=cartTotal(),k=$('#kembali');
+  let ok=total>0;
+  if(bayar.metode==='Tunai'&&k){
+    const d=bayar.diterima===''?total:num(bayar.diterima);
+    if(d<total){ok=false;k.textContent='Kurang '+rp(total-d)}else k.innerHTML=`<span>Kembalian</span><b>${rp(d-total)}</b>`;
+  }
+  b.disabled=!ok;
+}
+function addCart(id,d){
+  const m=mById(id);if(!m)return;
+  if(d>0&&porsi(m,needs(cart))<1){toast('Stok bahan untuk '+m.nama+' tidak cukup.');return}
+  cart[id]=Math.max(0,(cart[id]||0)+d);if(!cart[id])delete cart[id];
+  renderTiles();renderTicket();
+}
+function checkout(){
+  const ids=Object.keys(cart).filter(id=>cart[id]>0&&mById(id));if(!ids.length)return;
+  const total=cartTotal();
+  const d=bayar.metode==='Tunai'?(bayar.diterima===''?total:num(bayar.diterima)):total;
+  if(d<total)return;
+  const items=ids.map(id=>{const m=mById(id);return {id:id,nama:m.nama,qty:cart[id],harga:m.harga,hpp:Math.round(hppOf(m)*100)/100}});
+  ids.forEach(id=>{const m=mById(id);m.resep.forEach(r=>{const b=bById(r.b);if(b)b.stok=Math.max(0,r4(b.stok-r.q*cart[id]))})});
+  const sale={id:'t'+uid(),waktu:Date.now(),metode:bayar.metode,items:items,total:total,hpp:Math.round(items.reduce((a,i)=>a+i.hpp*i.qty,0)),diterima:d};
+  sales.unshift(sale);saveConfig();saveSale(sale);
+  cart={};bayar.diterima='';
+  renderAll();
+  openReceipt(sale,d>total?'Transaksi tersimpan. Kembalian '+rp(d-total):'Transaksi tersimpan.');
+}
+function receiptLines(s){
+  const W=32,bar='-'.repeat(W);
+  const two=(l,r)=>{l=String(l);r=String(r);return l.slice(0,Math.max(0,W-r.length-1)).padEnd(W-r.length)+r};
+  const mid=t=>' '.repeat(Math.max(0,Math.floor((W-t.length)/2)))+t;
+  const o=[mid((S.toko||'Kasir Kopi').slice(0,W)),mid(fmtT(s.waktu)+'  #'+s.id.slice(-5)),bar];
+  s.items.forEach(i=>{o.push(i.nama);o.push(two('  '+i.qty+' x '+i.harga.toLocaleString('id-ID'),(i.qty*i.harga).toLocaleString('id-ID')))});
+  o.push(bar,two('Total',rp(s.total)),two('Bayar ('+s.metode+')',rp(s.diterima||s.total)));
+  if(s.metode==='Tunai'&&(s.diterima||0)>s.total)o.push(two('Kembali',rp(s.diterima-s.total)));
+  o.push(bar,mid('Terima kasih'));
+  return o;
+}
+function receiptPNG(s){
+  const lines=receiptLines(s),W=384,pad=12;
+  const c=document.createElement('canvas'),x=c.getContext('2d');
+  const face='"Courier New",Courier,monospace';
+  x.font='20px '+face;
+  const size=Math.floor(20*(W-pad*2)/x.measureText('0'.repeat(32)).width*10)/10,lh=Math.round(size*1.35);
+  c.width=W;c.height=lines.length*lh+pad*2;
+  x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
+  x.fillStyle='#000';x.font='bold '+size+'px '+face;x.textBaseline='top';
+  lines.forEach((l,i)=>x.fillText(l,pad,pad+i*lh));
+  return new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(new Error('png')),'image/png'));
+}
+function openReceipt(s,note){
+  if(!s)return;
+  openDlg(`<div class="dbox"><h2>Struk</h2>${note?`<p class="hint" style="font-weight:600;color:var(--ink)">${esc(note)}</p>`:''}<pre class="rcpt" id="rc"></pre>
+  <label>Nama kedai di struk<input id="toko" autocomplete="off" value="${esc(S.toko||'Kasir Kopi')}"></label>
+  <p class="hint">${dlCap?'Tekan Bagikan, lalu pilih Rongta di menu bagikan. Struk dikirim sebagai gambar selebar 58 mm.':'Salin teks struk lalu tempel ke aplikasi printer atau pesan.'}</p>
+  <div class="dact"><button class="btn quiet" id="cx">Tutup</button><button class="btn" id="rcopy">Salin teks</button>${dlCap?'<button class="btn primary" id="rdl">Bagikan ke Rongta</button>':''}</div></div>`);
+  const draw=()=>{$('#rc').textContent=receiptLines(s).join('\n')};draw();
+  $('#toko').addEventListener('input',e=>{S.toko=e.target.value.trim()||'Kasir Kopi';draw()});
+  $('#toko').addEventListener('change',saveConfig);
+  $('#cx').onclick=closeDlg;
+  $('#rcopy').onclick=async()=>{try{await navigator.clipboard.writeText(receiptLines(s).join('\n'));toast('Teks struk tersalin.')}catch(e){const r=document.createRange();r.selectNodeContents($('#rc'));const g=getSelection();g.removeAllRanges();g.addRange(r);toast('Teks struk terpilih. Tekan Ctrl+C untuk menyalin.')}};
+  const dl=$('#rdl');
+  if(dl)dl.onclick=async()=>{try{await dlCap.save({filename:'struk-'+s.id+'.png',data:await receiptPNG(s)})}catch(e){if(!e||e.code!=='declined')toast('Struk tidak bisa dibagikan dari sini. Pakai Salin teks.')}};
+}
+
+/* ---------- stok ---------- */
+function renderStok(){
+  const box=$('#stok-body');
+  const low=S.bahan.filter(b=>b.stok<=b.min);
+  let h=`<div class="head"><div><h2>Stok bahan</h2><p class="sub">Stok berkurang otomatis setiap ada penjualan, sesuai resep menu.</p></div><button class="btn primary" data-a="newbahan">Tambah bahan</button></div>`;
+  if(low.length)h+=`<div class="warn">${low.length} bahan hampir habis: ${esc(low.map(b=>b.nama).join(', '))}</div>`;
+  if(!S.bahan.length)h+=`<div class="empty"><h3>Belum ada bahan</h3><p class="sub">Catat bahan baku beserta harga belinya. Dari sini HPP tiap menu dihitung.</p><div class="acts"><button class="btn primary" data-a="newbahan">Tambah bahan</button><button class="btn" data-a="sample">Isi data contoh</button></div></div>`;
+  else h+=S.bahan.map(b=>{
+    const cap=Math.max(b.min*4,b.stok,1),pct=Math.min(100,b.stok/cap*100);
+    const col=b.stok<=b.min?'var(--cherry)':b.stok<=b.min*2?'var(--amber)':'var(--bean)';
+    return `<article class="row"><div><h3>${esc(b.nama)}</h3><p class="sub">${rp2(hs(b))} per ${esc(b.satuan)}</p></div><div class="lvl"><div class="bar" aria-hidden="true"><i style="width:${pct}%;background:${col}"></i></div><span>${fq(b.stok)} ${esc(b.satuan)}</span></div><div class="acts"><button class="btn" data-a="restock" data-id="${esc(b.id)}">Tambah stok</button><button class="btn quiet" data-a="editbahan" data-id="${esc(b.id)}">Ubah</button></div></article>`}).join('');
+  box.innerHTML=h;
+}
+function openBahan(id){
+  const b=id?bById(id):{nama:'',satuan:'g',stok:'',harga:'',isi:'',min:''};
+  openDlg(`<form class="dbox" id="fb"><h2>${id?'Ubah bahan':'Tambah bahan'}</h2>
+  <label>Nama bahan<input name="nama" required autocomplete="off" value="${esc(b.nama)}" placeholder="Contoh: Biji kopi"></label>
+  <div class="two"><label>Satuan pakai<select name="satuan">${['g','ml','pcs'].map(u=>`<option ${b.satuan===u?'selected':''}>${u}</option>`).join('')}</select></label><label>Stok saat ini<input name="stok" inputmode="decimal" value="${esc(b.stok)}" placeholder="0"></label></div>
+  <div class="two"><label>Harga per kemasan (Rp)<input name="harga" inputmode="numeric" value="${esc(b.harga)}" placeholder="145000"></label><label>Isi per kemasan<input name="isi" inputmode="decimal" value="${esc(b.isi)}" placeholder="1000"></label></div>
+  <label>Ingatkan jika stok tinggal<input name="min" inputmode="decimal" value="${esc(b.min)}" placeholder="500"></label>
+  <p class="hint" id="hs"></p><p class="err" id="err"></p>
+  <div class="dact">${id?'<button type="button" class="btn danger left" id="del">Hapus</button>':''}<button type="button" class="btn" id="cx">Batal</button><button class="btn primary">Simpan</button></div></form>`);
+  const f=$('#fb');
+  const hint=()=>{const h=num(f.harga.value),i=numRaw(f.isi.value);$('#hs').textContent=h>0&&i>0?`Harga per ${f.satuan.value}: ${rp2(h/i)}. Dipakai untuk menghitung HPP.`:'Isi harga dan isi kemasan agar HPP bisa dihitung.'};
+  f.addEventListener('input',hint);hint();
+  $('#cx').onclick=closeDlg;
+  f.addEventListener('submit',e=>{e.preventDefault();
+    const nama=f.nama.value.trim(),isi=numRaw(f.isi.value),harga=num(f.harga.value);
+    if(!nama){$('#err').textContent='Nama bahan wajib diisi.';return}
+    if(isi<=0){$('#err').textContent='Isi per kemasan harus lebih dari 0.';return}
+    const o={id:id||'b'+uid(),nama:nama,satuan:f.satuan.value,stok:numRaw(f.stok.value),harga:harga,isi:isi,min:numRaw(f.min.value)};
+    if(id)Object.assign(bById(id),o);else S.bahan.push(o);
+    saveConfig();closeDlg();renderAll();
+  });
+  if(id)arm($('#del'),()=>{
+    const pakai=S.menu.filter(m=>m.resep.some(r=>r.b===id));
+    if(pakai.length){$('#err').textContent='Masih dipakai di resep: '+pakai.map(m=>m.nama).join(', ')+'. Hapus dari resep dulu.';return}
+    S.bahan=S.bahan.filter(x=>x.id!==id);saveConfig();closeDlg();renderAll();
+  });
+}
+function openRestock(id){
+  const b=bById(id);if(!b)return;
+  openDlg(`<form class="dbox" id="fr"><h2>Tambah stok ${esc(b.nama)}</h2>
+  <p class="hint">Stok sekarang ${fq(b.stok)} ${esc(b.satuan)}.</p>
+  <label>Jumlah masuk (${esc(b.satuan)})<input name="qty" inputmode="decimal" required placeholder="1000" autocomplete="off"></label>
+  <label>Total harga beli (Rp), boleh dikosongkan<input name="beli" inputmode="numeric" placeholder="145000" autocomplete="off"></label>
+  <p class="hint" id="hs"></p><p class="err" id="err"></p>
+  <div class="dact"><button type="button" class="btn" id="cx">Batal</button><button class="btn primary">Tambah stok</button></div></form>`);
+  const f=$('#fr');
+  const calc=()=>{const q=numRaw(f.qty.value),beli=num(f.beli.value);if(q>0&&beli>0){const nh=(b.stok*hs(b)+beli)/(b.stok+q);return nh}return null};
+  f.addEventListener('input',()=>{const nh=calc();$('#hs').textContent=nh?`Harga rata-rata jadi ${rp2(nh)} per ${b.satuan} (sebelumnya ${rp2(hs(b))}).`:''});
+  $('#cx').onclick=closeDlg;
+  f.addEventListener('submit',e=>{e.preventDefault();
+    const q=numRaw(f.qty.value);if(q<=0){$('#err').textContent='Jumlah masuk harus lebih dari 0.';return}
+    const nh=calc();if(nh)b.harga=nh*b.isi;
+    b.stok=r4(b.stok+q);saveConfig();closeDlg();renderAll();toast('Stok '+b.nama+' bertambah.');
+  });
+  f.qty.focus();
+}
+
+/* ---------- menu dan HPP ---------- */
+function renderMenu(){
+  const box=$('#menu-body');
+  let h=`<div class="head"><div><h2>Menu dan HPP</h2><p class="sub">HPP dihitung dari resep dan harga beli bahan. Ubah harga bahan, HPP ikut berubah.</p></div><button class="btn primary" data-a="newmenu">Tambah menu</button></div>`;
+  if(!S.menu.length)h+=`<div class="empty"><h3>Belum ada menu</h3><p class="sub">${S.bahan.length?'Buat menu pertama dan tentukan resepnya.':'Tambahkan bahan di tab Stok bahan dulu, lalu buat menu.'}</p><div class="acts">${S.bahan.length?'<button class="btn primary" data-a="newmenu">Tambah menu</button>':'<a class="btn primary" href="#stok">Ke stok bahan</a>'}</div></div>`;
+  else h+=S.menu.map(m=>{
+    const hp=hppOf(m),mg=margin(m);
+    const rs=m.resep.map(r=>{const b=bById(r.b);return b?`${esc(b.nama)} ${fq(r.q)} ${esc(b.satuan)}`:''}).filter(Boolean).join(', ');
+    return `<article class="mrow"><h3>${esc(m.nama)}</h3><div><span class="k">Harga jual</span>${rp(m.harga)}</div><div><span class="k">HPP</span>${rp(hp)}</div><div><span class="k">Margin</span><span class="chip" style="--c:${marginColor(mg)}">${Math.round(mg*100)}%</span></div><div class="acts"><button class="btn" data-a="editmenu" data-id="${esc(m.id)}">Ubah</button></div><p class="resep">${rs||'Resep belum diisi'}</p></article>`}).join('');
+  box.innerHTML=h;
+}
+function openMenu(id){
+  if(!S.bahan.length){toast('Tambahkan bahan dulu di tab Stok bahan.');location.hash='#stok';return}
+  const m=id?clone(mById(id)):{nama:'',harga:'',resep:[{b:'',q:''}]};
+  const rows=m.resep.length?m.resep.map(r=>({b:r.b,q:r.q})):[{b:'',q:''}];
+  openDlg(`<form class="dbox" id="fm"><h2>${id?'Ubah menu':'Tambah menu'}</h2>
+  <div class="two"><label>Nama menu<input name="nama" required autocomplete="off" value="${esc(m.nama)}" placeholder="Contoh: Latte"></label><label>Harga jual (Rp)<input name="harga" inputmode="numeric" value="${esc(m.harga)}" placeholder="22000"></label></div>
+  <div><b style="font-size:14px">Resep per porsi</b><div id="rows" style="display:grid;gap:6px;margin-top:6px"></div><button type="button" class="btn quiet" id="addr" style="margin-top:4px">Tambah bahan ke resep</button></div>
+  <div class="sum"><div><b id="s-hpp">-</b><span>HPP</span></div><div><b id="s-mg">-</b><span>Margin</span></div><div><b id="s-sar">-</b><span>Harga saran (margin 60%)</span></div></div>
+  <button type="button" class="btn" id="pakai" hidden>Pakai harga saran</button>
+  <p class="err" id="err"></p>
+  <div class="dact">${id?'<button type="button" class="btn danger left" id="del">Hapus</button>':''}<button type="button" class="btn" id="cx">Batal</button><button class="btn primary">Simpan</button></div></form>`);
+  const f=$('#fm'),rowsEl=$('#rows');
+  const opts=sel=>`<option value="">Pilih bahan</option>`+S.bahan.map(b=>`<option value="${esc(b.id)}" ${b.id===sel?'selected':''}>${esc(b.nama)}</option>`).join('');
+  function drawRows(){rowsEl.innerHTML=rows.map((r,i)=>{const b=bById(r.b);return `<div class="rrow" data-i="${i}"><select data-f="b" aria-label="Bahan">${opts(r.b)}</select><input data-f="q" inputmode="decimal" placeholder="Jumlah" aria-label="Jumlah" value="${esc(r.q)}"><span class="u">${b?esc(b.satuan):''}</span><button type="button" class="btn quiet" data-rm aria-label="Hapus bahan dari resep">✕</button></div>`}).join('')}
+  function sum(){
+    const hp=rows.reduce((a,r)=>{const b=bById(r.b);return a+(b?numRaw(r.q)*hs(b):0)},0),hj=num(f.harga.value);
+    $('#s-hpp').textContent=rp(hp);
+    $('#s-mg').textContent=hj>0?Math.round((hj-hp)/hj*100)+'%':'-';
+    const sar=hp>0?Math.ceil(hp/.4/500)*500:0;$('#s-sar').textContent=sar?rp(sar):'-';
+    $('#pakai').hidden=!sar;$('#pakai').dataset.v=sar;
+  }
+  drawRows();sum();
+  rowsEl.addEventListener('input',e=>{const row=e.target.closest('.rrow');if(!row)return;const r=rows[+row.dataset.i];r[e.target.dataset.f]=e.target.value;if(e.target.dataset.f==='b'){const b=bById(r.b);row.querySelector('.u').textContent=b?b.satuan:''}sum()});
+  rowsEl.addEventListener('click',e=>{if(e.target.closest('[data-rm]')){const i=+e.target.closest('.rrow').dataset.i;rows.splice(i,1);if(!rows.length)rows.push({b:'',q:''});drawRows();sum()}});
+  $('#addr').onclick=()=>{rows.push({b:'',q:''});drawRows()};
+  f.harga.addEventListener('input',sum);
+  $('#pakai').onclick=e=>{f.harga.value=e.currentTarget.dataset.v;sum()};
+  $('#cx').onclick=closeDlg;
+  f.addEventListener('submit',e=>{e.preventDefault();
+    const nama=f.nama.value.trim(),harga=num(f.harga.value);
+    const resep=rows.filter(r=>r.b&&numRaw(r.q)>0).map(r=>({b:r.b,q:numRaw(r.q)}));
+    if(!nama){$('#err').textContent='Nama menu wajib diisi.';return}
+    if(harga<=0){$('#err').textContent='Harga jual harus lebih dari 0.';return}
+    if(!resep.length){$('#err').textContent='Isi minimal satu bahan di resep supaya HPP dan stok bisa dihitung.';return}
+    const o={id:id||'m'+uid(),nama:nama,harga:harga,resep:resep};
+    if(id)Object.assign(mById(id),o);else S.menu.push(o);
+    saveConfig();closeDlg();renderAll();
+  });
+  if(id)arm($('#del'),()=>{S.menu=S.menu.filter(x=>x.id!==id);delete cart[id];saveConfig();closeDlg();renderAll()});
+}
+
+/* ---------- laporan ---------- */
+const startOfDay=()=>{const d=new Date();d.setHours(0,0,0,0);return d.getTime()};
+function inRange(s){return range==='semua'||(range==='7'?s.waktu>=startOfDay()-6*864e5:s.waktu>=startOfDay())}
+const fmtT=t=>new Date(t).toLocaleString('id-ID',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
+function renderLaporan(){
+  const box=$('#laporan-body');
+  const L=sales.filter(inRange);
+  const om=L.reduce((a,s)=>a+s.total,0),hp=L.reduce((a,s)=>a+s.hpp,0),lb=om-hp;
+  const per={};L.forEach(s=>s.items.forEach(i=>{const p=per[i.id]||(per[i.id]={nama:i.nama,qty:0,om:0,lb:0});p.qty+=i.qty;p.om+=i.harga*i.qty;p.lb+=(i.harga-i.hpp)*i.qty}));
+  const pl=Object.values(per).sort((a,b)=>b.qty-a.qty),mx=pl.length?pl[0].qty:1;
+  let h=`<div class="head"><div><h2>Laporan</h2><p class="sub">Laba kotor = penjualan dikurangi HPP bahan. Biaya sewa, gaji, dan listrik belum dihitung.</p></div><div class="seg2" role="group" aria-label="Periode">${[['hari','Hari ini'],['7','7 hari'],['semua','Semua']].map(([v,t])=>`<button data-a="range" data-v="${v}" aria-pressed="${range===v}">${t}</button>`).join('')}</div></div>
+  <div class="kpis"><div><b>${rp(om)}</b><span>Penjualan</span></div><div><b>${rp(hp)}</b><span>HPP terpakai</span></div><div><b>${rp(lb)}</b><span>Laba kotor${om>0?' ('+Math.round(lb/om*100)+'%)':''}</span></div><div><b>${L.length}</b><span>Transaksi</span></div></div>
+  <div class="two-col"><div><h3 class="sec">Menu terlaris</h3>${pl.length?pl.map(p=>`<div class="lrow"><span>${esc(p.nama)}</span><span><b>${p.qty}</b> terjual</span><small>Penjualan ${rp(p.om)}, laba ${rp(p.lb)}</small><span></span><div class="bar"><i style="width:${p.qty/mx*100}%;background:var(--roast)"></i></div></div>`).join(''):'<p class="sub">Belum ada penjualan pada periode ini.</p>'}</div>
+  <div><h3 class="sec">Riwayat transaksi</h3>${L.length?L.slice(0,25).map(s=>`<div class="lrow"><span>${esc(s.items.map(i=>i.qty+'× '+i.nama).join(', '))}</span><b>${rp(s.total)}</b><small>${fmtT(s.waktu)} · ${esc(s.metode)}</small><span style="justify-self:end"><button class="btn quiet" data-a="receipt" data-id="${esc(s.id)}">Struk</button><button class="btn quiet danger" data-a="void" data-id="${esc(s.id)}">Batalkan</button></span></div>`).join(''):'<p class="sub">Belum ada transaksi.</p>'}${L.length>25?`<p class="sub">Menampilkan 25 terbaru dari ${L.length}.</p>`:''}</div></div>
+  <div class="exp"><h3 class="sec">Kirim ke Google Sheet</h3>
+  <p class="sub">Browser tidak bisa menulis langsung ke Google Sheet, jadi datanya disalin dulu lalu ditempel.</p>
+  <ol><li>Pilih data, lalu tekan Salin.</li><li>Buka Google Sheet baru.</li><li>Klik sel A1 dan tempel (Ctrl+V).</li></ol>
+  <div class="seg2" role="group" aria-label="Data yang diekspor">${[['penjualan','Penjualan'],['stok','Stok bahan'],['menu','Menu dan HPP']].map(([v,t])=>`<button data-a="expset" data-v="${v}" aria-pressed="${expSet===v}">${t}</button>`).join('')}</div>
+  <div class="acts"><button class="btn primary" data-a="copy">Salin untuk Sheet</button>${dlCap?'<button class="btn" data-a="csv">Unduh CSV</button>':''}<a class="btn" href="https://sheets.new" target="_blank" rel="noopener">Buka Google Sheet baru</a></div>
+  ${expSet==='penjualan'?`<p class="sub" style="margin-top:8px">Mengikuti periode yang dipilih di atas (${L.length} transaksi).</p>`:''}</div>`;
+  box.innerHTML=h;
+}
+function voidSale(id){
+  const s=sales.find(x=>x.id===id);if(!s)return;
+  s.items.forEach(i=>{const m=mById(i.id);if(m)m.resep.forEach(r=>{const b=bById(r.b);if(b)b.stok=r4(b.stok+r.q*i.qty)})});
+  sales=sales.filter(x=>x.id!==id);saveConfig();dropSale(id);renderAll();toast('Transaksi dibatalkan dan stok dikembalikan.');
+}
+function dataRows(){
+  if(expSet==='stok')return [['Bahan','Satuan','Stok','Batas menipis','Harga kemasan','Isi kemasan','Harga per satuan']].concat(S.bahan.map(b=>[b.nama,b.satuan,b.stok,b.min,Math.round(b.harga),b.isi,Math.round(hs(b)*100)/100]));
+  if(expSet==='menu')return [['Menu','Harga jual','HPP','Laba per porsi','Margin %','Resep']].concat(S.menu.map(m=>{const hp=hppOf(m);return [m.nama,Math.round(m.harga),Math.round(hp),Math.round(m.harga-hp),Math.round(margin(m)*100),m.resep.map(r=>{const b=bById(r.b);return b?b.nama+' '+r.q+' '+b.satuan:''}).filter(Boolean).join('; ')]}));
+  const rows=[['Waktu','ID transaksi','Menu','Jumlah','Harga','Subtotal','HPP satuan','HPP total','Laba','Metode']];
+  sales.filter(inRange).slice().reverse().forEach(s=>s.items.forEach(i=>rows.push([new Date(s.waktu).toLocaleString('sv-SE'),s.id,i.nama,i.qty,i.harga,i.harga*i.qty,Math.round(i.hpp),Math.round(i.hpp*i.qty),Math.round((i.harga-i.hpp)*i.qty),s.metode])));
+  return rows;
+}
+const toTSV=rows=>rows.map(r=>r.map(c=>String(c).replace(/[\t\r\n]+/g,' ')).join('\t')).join('\n');
+const toCSV=rows=>'﻿'+rows.map(r=>r.map(c=>{c=String(c);return /[",\n;]/.test(c)?'"'+c.replace(/"/g,'""')+'"':c}).join(',')).join('\n');
+async function copyData(){
+  const rows=dataRows();if(rows.length<2){toast('Belum ada data untuk disalin.');return}
+  const text=toTSV(rows);
+  try{await navigator.clipboard.writeText(text);toast('Tersalin. Tempel di Google Sheet dengan Ctrl+V.')}
+  catch(e){openDlg(`<div class="dbox"><h2>Salin manual</h2><p class="hint">Browser menolak menyalin otomatis. Pilih semua teks di bawah, salin, lalu tempel di Google Sheet.</p><textarea class="copybox" readonly id="cb"></textarea><div class="dact"><button class="btn primary" id="cx">Tutup</button></div></div>`);$('#cb').value=text;$('#cb').select();$('#cx').onclick=closeDlg}
+}
+async function downloadCSV(){
+  const rows=dataRows();if(rows.length<2){toast('Belum ada data untuk diunduh.');return}
+  try{await dlCap.save({filename:'kasir-kopi-'+expSet+'.csv',data:toCSV(rows)});toast('CSV disimpan. Di Google Sheet pilih File, Impor.')}
+  catch(e){if(!e||e.code!=='declined')toast('CSV tidak bisa diunduh di sini. Pakai tombol Salin.')}
+}
+
+/* ---------- data contoh ---------- */
+function sample(){
+  S.bahan=[
+    {id:'b1',nama:'Biji kopi',satuan:'g',stok:2000,harga:145000,isi:1000,min:500},
+    {id:'b2',nama:'Susu cair',satuan:'ml',stok:6000,harga:18500,isi:1000,min:1500},
+    {id:'b3',nama:'Gula aren cair',satuan:'ml',stok:1500,harga:32000,isi:1000,min:300},
+    {id:'b4',nama:'Cokelat bubuk',satuan:'g',stok:600,harga:95000,isi:500,min:150},
+    {id:'b5',nama:'Cup dan tutup',satuan:'pcs',stok:120,harga:60000,isi:50,min:30}];
+  S.menu=[
+    {id:'m1',nama:'Espresso',harga:12000,resep:[{b:'b1',q:18},{b:'b5',q:1}]},
+    {id:'m2',nama:'Latte',harga:22000,resep:[{b:'b1',q:18},{b:'b2',q:150},{b:'b5',q:1}]},
+    {id:'m3',nama:'Kopi susu gula aren',harga:20000,resep:[{b:'b1',q:18},{b:'b2',q:120},{b:'b3',q:20},{b:'b5',q:1}]},
+    {id:'m4',nama:'Cokelat panas',harga:20000,resep:[{b:'b4',q:25},{b:'b2',q:150},{b:'b5',q:1}]}];
+  saveConfig();renderAll();toast('Data contoh terisi. Ubah sesuai kedaimu.');
+}
+
+/* ---------- router dan event ---------- */
+const TABS=['kasir','stok','menu','laporan'];
+const currentTab=()=>{const h=location.hash.slice(1);return TABS.includes(h)?h:'kasir'};
+function showTab(){
+  const t=currentTab();
+  TABS.forEach(x=>{$('#p-'+x).hidden=x!==t});
+  document.querySelectorAll('.nav a').forEach(a=>{if(a.dataset.tab===t)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
+  document.title=({kasir:'Kasir',stok:'Stok bahan',menu:'Menu dan HPP',laporan:'Laporan'})[t]+' · Kasir Kopi';
+  renderAll();
+}
+function renderAll(){renderKasir();renderStok();renderMenu();renderLaporan()}
+addEventListener('hashchange',showTab);
+
+const A={
+  add:t=>addCart(t.dataset.id,1),inc:t=>addCart(t.dataset.id,1),dec:t=>addCart(t.dataset.id,-1),
+  clear:()=>{cart={};bayar.diterima='';renderTiles();renderTicket()},
+  metode:t=>{bayar.metode=t.dataset.v;renderTicket()},
+  quick:t=>{bayar.diterima=t.dataset.v;renderTicket()},
+  pay:checkout,sample:sample,
+  newbahan:()=>openBahan(),editbahan:t=>openBahan(t.dataset.id),restock:t=>openRestock(t.dataset.id),
+  newmenu:()=>openMenu(),editmenu:t=>openMenu(t.dataset.id),
+  range:t=>{range=t.dataset.v;renderLaporan()},expset:t=>{expSet=t.dataset.v;renderLaporan()},
+  copy:copyData,csv:downloadCSV,receipt:t=>openReceipt(sales.find(x=>x.id===t.dataset.id)),void:t=>voidSale(t.dataset.id)
+};
+document.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(t&&A[t.dataset.a])A[t.dataset.a](t)});
+document.addEventListener('input',e=>{if(e.target.id==='terima'){bayar.diterima=e.target.value;updatePay()}});
+$('#cartbar').addEventListener('click',()=>{const t=$('#ticket');if(t)t.scrollIntoView({behavior:reduce?'auto':'smooth',block:'start'})});
+
+showTab();
+load();
+})();
+</script>
+</body>
+</html>
