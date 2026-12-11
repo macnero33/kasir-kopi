@@ -320,6 +320,7 @@ function receiptLines(s){
   o.push(bar,mid('Terima kasih'));
   return o;
 }
+const italicOn=()=>S.miring!==false;
 async function saveFile(name,data,type){
   if(dlCap)return dlCap.save({filename:name,data:data});
   const b=data instanceof Blob?data:new Blob([data],{type:type||'text/plain'});
@@ -339,7 +340,7 @@ function receiptPNG(s){
   const size=Math.floor(20*(W-pad*2)/x.measureText('0'.repeat(32)).width*10)/10,lh=Math.round(size*1.35);
   c.width=W;c.height=lines.length*lh+pad*2;
   x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
-  x.fillStyle='#000';x.font='bold '+size+'px '+face;x.textBaseline='top';
+  x.fillStyle='#000';x.font=(italicOn()?'italic ':'')+'bold '+size+'px '+face;x.textBaseline='top';
   lines.forEach((l,i)=>x.fillText(l,pad,pad+i*lh));
   return new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(new Error('png')),'image/png'));
 }
@@ -347,9 +348,11 @@ function openReceipt(s,note){
   if(!s)return;
   openDlg(`<div class="dbox"><h2>Struk</h2>${note?`<p class="hint" style="font-weight:600;color:var(--ink)">${esc(note)}</p>`:''}<pre class="rcpt" id="rc"></pre>
   <label>Nama kedai di struk<input id="toko" autocomplete="off" value="${esc(S.toko||'Kopi Lima')}"></label>
+  <label style="display:flex;flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="miring" ${italicOn()?'checked':''}> Tulisan miring</label>
   <p class="hint">Tekan Bagikan, lalu pilih Rongta di menu bagikan. Struk dikirim sebagai gambar selebar 58 mm.</p>
   <div class="dact"><button class="btn quiet" id="cx">Tutup</button><button class="btn" id="rcopy">Salin teks</button><button class="btn primary" id="rdl">Bagikan ke Rongta</button></div></div>`);
-  const draw=()=>{$('#rc').textContent=receiptLines(s).join('\n')};draw();
+  const draw=()=>{$('#rc').textContent=receiptLines(s).join('\n');$('#rc').style.fontStyle=italicOn()?'italic':'normal'};draw();
+  $('#miring').addEventListener('change',e=>{S.miring=e.target.checked;saveConfig();draw()});
   $('#toko').addEventListener('input',e=>{S.toko=e.target.value.trim()||'Kopi Lima';draw()});
   $('#toko').addEventListener('change',saveConfig);
   $('#cx').onclick=closeDlg;
