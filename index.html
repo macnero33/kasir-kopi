@@ -8,6 +8,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Kopi Lima">
 <meta name="theme-color" content="#1b2421">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=DM+Mono:wght@400;500&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
@@ -220,6 +222,8 @@ async function load(){
   }else{lsLoad();mode='local'}
   S.bahan=S.bahan||[];S.menu=S.menu||[];
   $('#sync').textContent=mode==='db'?'Tersimpan di akunmu, bisa dibuka dari perangkat lain.':'Data tersimpan di browser ini saja.';
+  const base=$('#sync').textContent,net=()=>{$('#sync').textContent=navigator.onLine?base:'Offline. Kasir tetap jalan, data tersimpan di perangkat ini.'};
+  addEventListener('online',net);addEventListener('offline',net);net();
   try{if(window.claude&&claude.use){claude.use('downloads').then(c=>{dlCap=c;if(location.hash==='#laporan')renderLaporan()}).catch(()=>{})}}catch(e){}
   renderAll();
 }
@@ -552,6 +556,7 @@ $('#cartbar').addEventListener('click',()=>{const t=$('#ticket');if(t)t.scrollIn
 
 showTab();
 load();
+if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{})})}
 })();
 </script>
 </body>
