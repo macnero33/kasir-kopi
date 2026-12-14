@@ -318,7 +318,7 @@ function receiptLines(s){
   o.push(bar,two('Total',rp(s.total)),two('Bayar ('+s.metode+')',rp(s.diterima||s.total)));
   if(s.metode==='Tunai'&&(s.diterima||0)>s.total)o.push(two('Kembali',rp(s.diterima-s.total)));
   o.push(bar,mid('Terima kasih'));
-  return o;
+  return o.map(l=>l.replace(/\u00a0/g,' '));
 }
 async function saveFile(name,data,type){
   if(dlCap)return dlCap.save({filename:name,data:data});
@@ -326,28 +326,16 @@ async function saveFile(name,data,type){
   const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(a.href),4000);
 }
-async function shareFile(name,blob,type){
-  const f=new File([blob],name,{type:type});
-  if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'Struk'});return}
-  return saveFile(name,blob,type);
-}
-function receiptPNG(s){
-  const lines=receiptLines(s),W=384,pad=12;
-  const c=document.createElement('canvas'),x=c.getContext('2d');
-  const face='"Courier New",Courier,monospace';
-  x.font='20px '+face;
-  const size=Math.floor(20*(W-pad*2)/x.measureText('0'.repeat(32)).width*10)/10,lh=Math.round(size*1.35);
-  c.width=W;c.height=lines.length*lh+pad*2;
-  x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
-  x.fillStyle='#000';x.font='bold '+size+'px '+face;x.textBaseline='top';
-  lines.forEach((l,i)=>x.fillText(l,pad,pad+i*lh));
-  return new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(new Error('png')),'image/png'));
+async function shareText(s){
+  const t=receiptLines(s).join('\n');
+  if(navigator.share){try{await navigator.share({title:'Struk',text:t});return}catch(e){if(e&&e.name==='AbortError')return}}
+  return saveFile('struk-'+s.id+'.txt',t,'text/plain');
 }
 function openReceipt(s,note){
   if(!s)return;
   openDlg(`<div class="dbox"><h2>Struk</h2>${note?`<p class="hint" style="font-weight:600;color:var(--ink)">${esc(note)}</p>`:''}<pre class="rcpt" id="rc"></pre>
   <label>Nama kedai di struk<input id="toko" autocomplete="off" value="${esc(S.toko||'Kopi Lima')}"></label>
-  <p class="hint">Tekan Bagikan, lalu pilih Rongta di menu bagikan. Struk dikirim sebagai gambar selebar 58 mm.</p>
+  <p class="hint">Tekan Bagikan, lalu pilih Rongta di menu bagikan. Struk dikirim sebagai teks, 32 karakter per baris untuk kertas 58 mm.</p>
   <div class="dact"><button class="btn quiet" id="cx">Tutup</button><button class="btn" id="rcopy">Salin teks</button><button class="btn primary" id="rdl">Bagikan ke Rongta</button></div></div>`);
   const draw=()=>{$('#rc').textContent=receiptLines(s).join('\n')};draw();
   $('#toko').addEventListener('input',e=>{S.toko=e.target.value.trim()||'Kopi Lima';draw()});
@@ -355,7 +343,7 @@ function openReceipt(s,note){
   $('#cx').onclick=closeDlg;
   $('#rcopy').onclick=async()=>{try{await navigator.clipboard.writeText(receiptLines(s).join('\n'));toast('Teks struk tersalin.')}catch(e){const r=document.createRange();r.selectNodeContents($('#rc'));const g=getSelection();g.removeAllRanges();g.addRange(r);toast('Teks struk terpilih. Tekan Ctrl+C untuk menyalin.')}};
   const dl=$('#rdl');
-  if(dl)dl.onclick=async()=>{try{await shareFile('struk-'+s.id+'.png',await receiptPNG(s),'image/png')}catch(e){if(!e||(e.name!=='AbortError'&&e.code!=='declined'))toast('Struk tidak bisa dibagikan dari sini. Pakai Salin teks.')}};
+  if(dl)dl.onclick=async()=>{try{await shareText(s)}catch(e){if(!e||(e.name!=='AbortError'&&e.code!=='declined'))toast('Struk tidak bisa dibagikan dari sini. Pakai Salin teks.')}};
 }
 
 /* ---------- stok ---------- */
